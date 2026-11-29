@@ -42,11 +42,11 @@ try {
   const id = await page.evaluate(() => window.vibeDiagnostics.id);
   const player = app.game.world.players[id];
   for (const item of Object.keys(player.inventory)) player.inventory[item] = 0;
-  Object.assign(player, {x: 9, z: 2});
+  Object.assign(player, {x: 9, z: -2});
   app.game.world.resources = [];
   app.game.world.creatures = [];
   app.game.world.structures.push(
-    {id: 'wall', type: 'wall', x: 9, z: 0, rotation: 0, owner: id},
+    {id: 'support', type: 'airlock', x: 9, z: 0, rotation: 0, owner: id, open: true},
     {id: 'lamp', type: 'lamp', x: 9, z: 0, rotation: 0, owner: id, on: true},
   );
   app.save();
@@ -64,10 +64,16 @@ try {
   await page.waitForFunction(() => document.querySelector('#gatherAction').textContent === 'Reclaim Wall lumen');
   await press(7);
   await page.waitForFunction(() => !window.vibeDiagnostics.state.structures.some(s => s.id === 'lamp'));
+  assert.equal(app.game.world.structures.some(s => s.id === 'support'), true);
   assert.deepEqual({ferrite: player.inventory.ferrite, crystal: player.inventory.crystal}, {ferrite: 1, crystal: 1});
+  await page.waitForFunction(() => document.querySelector('#gatherAction').textContent === 'Reclaim Airlock door');
+  await page.waitForTimeout(250);
+  await press(7);
+  await page.waitForFunction(() => !window.vibeDiagnostics.state.structures.some(s => s.id === 'support'));
+  assert.deepEqual({ferrite: player.inventory.ferrite, copper: player.inventory.copper, crystal: player.inventory.crystal}, {ferrite: 5, copper: 2, crystal: 1});
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
-  console.log('virtual standard controller: Wall lumen toggle, reclaim targeting, and exact refund passed; physical controller unverified');
+  console.log('virtual standard controller: Wall lumen toggle, lumen-first Airlock reclaim, and exact refunds passed; physical controller unverified');
   await context.close();
 } finally {
   if (browser) await browser.close();
