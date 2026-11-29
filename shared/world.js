@@ -58,6 +58,8 @@ export const dist=planetDistance;
 export const GATHER_RANGE=3,GATHER_RANGE_TOLERANCE=GATHER_RANGE*Number.EPSILON*16;
 export const withinGatherRange=distance=>Number.isFinite(distance)&&distance<=GATHER_RANGE+GATHER_RANGE_TOLERANCE;
 const WHOLE_EDGE_TYPES=new Set(['wall','windowedBulkhead','doorway','door','airlock','perimeter','campGate','stairs','railing','deckGate']);
+const WALL_LUMEN_SUPPORT_TYPES=['wall','windowedBulkhead','perimeter','door','airlock'];
+export const supportsWallLumen=type=>WALL_LUMEN_SUPPORT_TYPES.includes(type);
 export function makeWorld(seed=7319){return {version:VERSION,seed,planet:{...solarProfile(seed),gravity:gravityForSeed(seed)},time:0,structures:[],resources:generate(seed),players:{},nextStructure:1};}
 export function makePlayer(id,name){return {id,name,x:0,z:3,yaw:0,health:100,charge:100,inventory:{ferrite:0,fiber:0,crystal:0},cutter:false,unlocked:false,completed:false};}
 export function shape(piece,seed){
@@ -101,7 +103,7 @@ export function placementError(world,p,piece,people=[]){
  // Opposite edges on neighboring tiles represent the same physical wall.
  const b=shape(piece,world.seed);
  if(WHOLE_EDGE_TYPES.has(piece.type)){const edge=shape({...piece,type:'wall'},world.seed);if(world.structures.some(s=>WHOLE_EDGE_TYPES.has(s.type)&&dist(shape({...s,type:'wall'},world.seed),edge)<.1))return 'This edge is occupied.';}
- if(piece.type==='lamp'&&!same.some(s=>['wall','windowedBulkhead','perimeter','door','airlock'].includes(s.type)&&s.rotation===piece.rotation))return 'A wall is required on this edge.';
+ if(piece.type==='lamp'&&!same.some(s=>supportsWallLumen(s.type)&&s.rotation===piece.rotation))return 'A wall is required on this edge.';
  if(!['floor','perimeter','campGate','lamp','cargo','workbench'].includes(piece.type)&&!world.structures.some(s=>s.type==='floor'&&(isFurniture(piece.type)?withinTile(s,piece):dist(s,piece)<.05)))return 'Place a deck underneath first.';
  // Equipment uses a fine grid; its entire footprint must fit on a supporting deck.
  if(isFurniture(piece.type)){
