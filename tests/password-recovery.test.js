@@ -6,11 +6,11 @@ import path from 'node:path';
 import {Accounts} from '../server/accounts.js';
 import {LocalAccountStore} from '../server/local-accounts.js';
 
-function fixture(){
+function fixture(options={}){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vibe-recovery-'));
  const file=path.join(dir,'accounts.json');
  const deliveries=[];
- const accounts=new Accounts(new LocalAccountStore(file),{mailer:async(email,url)=>deliveries.push({email,url}),baseURL:'http://127.0.0.1:4173'});
+ const accounts=new Accounts(new LocalAccountStore(file),{mailer:async(email,url)=>deliveries.push({email,url}),baseURL:'http://127.0.0.1:4173',...options});
  return{dir,file,deliveries,accounts};
 }
 
@@ -222,20 +222,32 @@ test('verified-only recovery persistence failures remain generic and leave no us
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-test('unknown, unverified, and verified recovery requests share a bounded completion window independent of mailer duration',async()=>{
- const {dir,deliveries,accounts}=fixture();
+test('unknown, unverified, and verified recovery requests share one response barrier independent of unresolved mail delivery',async()=>{
+ const barriers=[];
+ const {dir,deliveries,accounts}=fixture({recoveryDelay:()=>new Promise(resolve=>barriers.push(resolve))});
  try{
   const user=await verifiedAccount(accounts,deliveries,{username:'timing',email:'timing@example.invalid'});
   const unverified=await accounts.authenticate('register','timing_pending','timing pending password','timing-register-ip');
   await accounts.enroll(unverified.token,{email:'timing-pending@example.invalid',terms:true,marketing:false});
-  accounts.recoveryMailer=async()=>new Promise(resolve=>setTimeout(resolve,250));
-  const duration=async(email,ip)=>{const started=performance.now();await accounts.requestRecovery(email,ip);return performance.now()-started;};
-  const unknown=await duration('timing-unknown@example.invalid','timing-ip-1');
-  const pending=await duration('timing-pending@example.invalid','timing-ip-2');
-  const verified=await duration(user.email,'timing-ip-3');
-  for(const elapsed of [unknown,pending,verified])assert.ok(elapsed>=20&&elapsed<120,`outside bounded response window: ${elapsed}ms`);
-  assert.ok(Math.max(unknown,pending,verified)-Math.min(unknown,pending,verified)<40,`response spread too large: ${unknown}, ${pending}, ${verified}`);
-  await new Promise(resolve=>setTimeout(resolve,260));
+  let finishDelivery;accounts.recoveryMailer=()=>new Promise(resolve=>{finishDelivery=resolve;});
+  let completions=0;
+  const requests=[
+   accounts.requestRecovery('timing-unknown@example.invalid','timing-ip-1'),
+   accounts.requestRecovery('timing-pending@example.invalid','timing-ip-2'),
+   accounts.requestRecovery(user.email,'timing-ip-3')
+  ].map(request=>request.finally(()=>{completions++;}));
+  assert.equal(barriers.length,3);
+  await Promise.resolve();
+  assert.equal(completions,0);
+  barriers.forEach(release=>release());
+  const [unknown,pending,verified]=await Promise.all(requests);
+  assert.deepEqual(pending,unknown);
+  assert.deepEqual(verified,unknown);
+  assert.equal(completions,3);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(typeof finishDelivery,'function');
+  finishDelivery();
+  await new Promise(resolve=>setImmediate(resolve));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
