@@ -18,9 +18,9 @@ function compareVersions(left, right) {
   return 0;
 }
 
-test('installed ws version includes the 8.21.0 security fixes', () => {
+test('installed ws version includes the 8.23.2 security fixes', () => {
   assert.ok(
-    compareVersions(version, '8.21.0') >= 0,
-    `installed ws ${version} is below secure minimum 8.21.0`,
+    compareVersions(version, '8.23.2') >= 0,
+    `installed ws ${version} is below secure minimum 8.23.2`,
   );
 });
